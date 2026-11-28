@@ -102,6 +102,14 @@ local CONFIG = {
 	Height = 440,
 }
 
+-- Ikon sidebar (Lucide/Roblox asset ID)
+local TAB_ICONS = {
+	Home       = "rbxassetid://7733960981", -- home
+	Pengaturan = "rbxassetid://7734053495", -- settings
+	Kontrol    = "rbxassetid://7734058803", -- sliders
+	Visual     = "rbxassetid://7734021595", -- palette
+}
+
 -- ===================== WARNA (hitam + biru) =====================
 local C = {
 	bg        = Color3.fromRGB(8, 10, 18),
@@ -119,7 +127,7 @@ local C = {
 
 local Tempete = {
 	Theme = C,
-	Settings = { Animate = true, Duration = 0.18, Hover = true },
+	Settings = { Animate = true, Duration = 0.18, Hover = true, NotifyDuration = 3 },
 }
 
 -- ===================== PEMBANTU =====================
@@ -586,11 +594,19 @@ function Tempete:CreateWindow(opts)
 		BackgroundColor3 = C.bg,
 		BorderSizePixel = 0,
 	}, main)
-	local sidebar = make("Frame", {
+	local sidebar = make("ScrollingFrame", {
 		Name = "Sidebar",
 		Size = UDim2.new(0, 158, 1, 0),
 		BackgroundColor3 = C.bgSoft,
 		BorderSizePixel = 0,
+		CanvasSize = UDim2.fromScale(0, 0),
+		ScrollingDirection = Enum.ScrollingDirection.Y,
+		ScrollBarThickness = 4,
+		ScrollBarImageColor3 = C.blue,
+		ScrollBarImageTransparency = 0.3,
+		HorizontalScrollBarInset = Enum.ScrollBarInset.None,
+		VerticalScrollBarInset = Enum.ScrollBarInset.None,
+		Selectable = false,
 	}, body)
 	local sidebarList = Instance.new("UIListLayout")
 	sidebarList.FillDirection = Enum.FillDirection.Vertical
@@ -670,6 +686,10 @@ function Tempete:CreateWindow(opts)
 		_cards = {}, _strokes = { mainStroke }, _connections = {},
 	}
 
+	table.insert(window._connections, sidebarList:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+		sidebar.CanvasSize = UDim2.new(0, 0, 0, math.max(0, sidebarList.AbsoluteContentSize.Y + 24))
+	end))
+
 	function window:SetStatus(text)
 		statusLabel.Text = tostring(text)
 	end
@@ -707,7 +727,7 @@ function Tempete:CreateWindow(opts)
 		tween(toast, { BackgroundTransparency = 0, Position = UDim2.new(1, -16, 1, -y) }, 0.2)
 		tween(bar, { BackgroundTransparency = 0 }, 0.2)
 		tween(label, { TextTransparency = 0 }, 0.2)
-		task.delay(duration or 3, function()
+		task.delay(duration or Tempete.Settings.NotifyDuration, function()
 			if toast.Parent ~= toasts then return end
 			tween(toast, { BackgroundTransparency = 1, Position = UDim2.new(1, -16, 1, -(y - 16)) }, 0.25)
 			tween(bar, { BackgroundTransparency = 1 }, 0.25)
@@ -765,6 +785,10 @@ function Tempete:CreateWindow(opts)
 		content.CanvasSize = UDim2.new(0, 0, 0, math.max(0, tab.Layout.AbsoluteContentSize.Y + 16))
 	end
 
+	function window:RefreshSidebar()
+		sidebar.CanvasSize = UDim2.new(0, 0, 0, math.max(0, sidebarList.AbsoluteContentSize.Y + 24))
+	end
+
 	function window:SelectTab(tab)
 		if not tab then return end
 		window.ActiveTab = tab
@@ -773,6 +797,9 @@ function Tempete:CreateWindow(opts)
 			other.Frame.Visible = active
 			other.Button.BackgroundColor3 = active and C.blueDeep or C.card
 			other.Label.TextColor3 = active and C.text or C.dim
+			if other.Icon then
+				other.Icon.ImageColor3 = active and C.text or C.dim
+			end
 			other.Accent.Visible = active
 		end
 		window:RefreshCanvas(tab)
@@ -824,11 +851,23 @@ function Tempete:CreateWindow(opts)
 			BorderSizePixel = 0,
 			Visible = false,
 		}, button)
+		local iconImage
+		if icon then
+			iconImage = make("ImageLabel", {
+				Name = "Icon",
+				Size = UDim2.fromOffset(18, 18),
+				Position = UDim2.fromOffset(10, 11),
+				BackgroundTransparency = 1,
+				Image = icon,
+				ImageColor3 = C.dim,
+				ScaleType = Enum.ScaleType.Fit,
+			}, button)
+		end
 		local label = make("TextLabel", {
-			Size = UDim2.new(1, -16, 1, 0),
-			Position = UDim2.fromOffset(14, 0),
+			Size = UDim2.new(1, iconImage and -44 or -30, 1, 0),
+			Position = UDim2.fromOffset(iconImage and 36 or 14, 0),
 			BackgroundTransparency = 1,
-			Text = (icon and (icon .. "  ") or "") .. tabName,
+			Text = tabName,
 			Font = Enum.Font.GothamSemibold,
 			TextSize = 13,
 			TextColor3 = C.dim,
@@ -847,6 +886,7 @@ function Tempete:CreateWindow(opts)
 
 		tab.Button = button
 		tab.Accent = accent
+		tab.Icon = iconImage
 		tab.Label = label
 		tab.Frame = frame
 		tab.Layout = layout
@@ -863,6 +903,7 @@ function Tempete:CreateWindow(opts)
 		table.insert(window.Tabs, tab)
 		table.insert(window._cards, button)
 		table.insert(window._strokes, tabStroke)
+		window:RefreshSidebar()
 		if #window.Tabs == 1 then
 			window:SelectTab(tab)
 		end
@@ -876,9 +917,19 @@ function Tempete:CreateWindow(opts)
 			connection:Disconnect()
 		end
 		gui:Destroy()
+		floatGui:Destroy()
 	end
 
 	draggable(topbar, main, window._connections)
+
+	-- Tombol melayang punya ScreenGui sendiri dengan DisplayOrder maksimal,
+	-- supaya tidak kalah oleh UI game lain (mis. Throw for Animals).
+	local floatGui = make("ScreenGui", {
+		Name = "ClipperHub_Float",
+		ResetOnSpawn = false,
+		IgnoreGuiInset = true,
+		DisplayOrder = 2147483647,
+	}, playerGui)
 
 	-- Tombol melayang: buka/tutup UI tanpa keyboard (cocok di Android)
 	local floatBtn = make("ImageButton", {
@@ -891,7 +942,7 @@ function Tempete:CreateWindow(opts)
 		Image = CONFIG.LogoAsset,
 		ImageColor3 = Color3.new(1, 1, 1),
 		ScaleType = Enum.ScaleType.Fit,
-	}, gui)
+	}, floatGui)
 	round(floatBtn, 15)
 	outline(floatBtn, C.blue, 1.5, 0.25)
 	floatBtn.MouseButton1Click:Connect(function()
@@ -915,14 +966,37 @@ function Tempete:CreateWindow(opts)
 	end))
 
 	-- ===================== HALAMAN DEFAULT =====================
-	local home = window:AddTab("Home", "")
+	local LINKS = {
+		YouTube = "https://m.youtube.com/@lang-clipper",
+		Discord = "https://discord.gg/4MnFZNzvk",
+	}
+
+	local function copyCommunityLink(url, name)
+		if type(setclipboard) == "function" then
+			setclipboard(url)
+			window:Notify(name .. " disalin ke clipboard.", 2)
+		else
+			window:Notify("setclipboard tidak tersedia di executor ini.", 2)
+		end
+	end
+
+	local home = window:AddTab("Home", TAB_ICONS.Home)
 	home:AddSection("Selamat datang")
-	home:AddLabel("ClipperHub - Tempete UI. Tema hitam dan biru, logo dari asset ID 102269948329032.")
-	home:AddLabel("Build v1.3 - 6 tab. Kalau subtitle bukan v1.3, Delta masih memuat script lama.")
+	home:AddLabel("Selamat datang di ClipperHub")
 	home:AddLabel("Gunakan sidebar untuk berpindah ke fitur.")
 	home:AddLabel("Geser bagian atas jendela untuk memindahkan UI. Ketuk logo ClipperHub di sisi kiri untuk buka/tutup.")
 
-	local settings = window:AddTab("Pengaturan")
+	home:AddSection("Komunitas")
+	home:AddLabel("YouTube: " .. LINKS.YouTube)
+	home:AddLabel("Discord: " .. LINKS.Discord)
+	home:AddButton("Salin link YouTube", function()
+		copyCommunityLink(LINKS.YouTube, "Link YouTube")
+	end)
+	home:AddButton("Salin link Discord", function()
+		copyCommunityLink(LINKS.Discord, "Link Discord")
+	end)
+
+	local settings = window:AddTab("Pengaturan", TAB_ICONS.Pengaturan)
 	settings:AddSection("Tampilan")
 	settings:AddSlider("Ukuran UI", 0.7, 1.2, 1, function(value)
 		window:SetScale(value)
@@ -936,37 +1010,38 @@ function Tempete:CreateWindow(opts)
 	settings:AddSlider("Durasi Animasi", 0.05, 0.5, 0.18, function(value)
 		Tempete.Settings.Duration = value
 	end, 2)
-	settings:AddSection("Kontrol")
-	settings:AddButton("Tampilkan / Sembunyikan UI", function()
+	settings:AddSection("Notifikasi")
+	settings:AddSlider("Durasi Notifikasi", 1, 6, 3, function(value)
+		Tempete.Settings.NotifyDuration = value
+	end, 0)
+	settings:AddLabel("Notifikasi muncul di kanan bawah jendela saat tombol ditekan.")
+
+	local controls = window:AddTab("Kontrol", TAB_ICONS.Kontrol)
+	controls:AddSection("Jendela")
+	controls:AddButton("Tampilkan / Sembunyikan UI", function()
 		window:Toggle()
 	end)
-	settings:AddLabel("Logo melayang di sisi kiri dipakai untuk buka/tutup tanpa keyboard.")
-	settings:AddButton("Kembalikan Posisi", function()
+	controls:AddButton("Kecilkan / Besarkan", function()
+		window:Minimize()
+	end)
+	controls:AddButton("Kembalikan Posisi", function()
 		main.Position = UDim2.fromScale(0.5, 0.5)
 		window:Notify("Posisi UI dikembalikan ke tengah.")
 	end)
-	settings:AddButton("Kecilkan / Besarkan", function()
-		window:Minimize()
-	end)
-	settings:AddButton("Sembunyikan UI", function()
+	controls:AddButton("Tutup UI", function()
 		window:Toggle(false)
 	end)
-
-	local utility = window:AddTab("Utility")
-	utility:AddSection("Contoh fitur 1")
-	utility:AddToggle("Aktifkan Contoh A", false, function(on)
-		window:SetStatus("Contoh A: " .. (on and "ON" or "OFF"))
+	controls:AddLabel("Logo melayang di sisi kiri dipakai untuk buka/tutup tanpa keyboard.")
+	controls:AddSection("Log")
+	controls:AddToggle("Panel Log", false, function(on)
+		if debugFrame and debugFrame.Parent then
+			debugFrame.Visible = on
+		end
+		window:SetStatus("Panel log: " .. (on and "tampil" or "tersembunyi"))
 	end)
-	utility:AddSlider("Nilai Contoh", 0, 100, 50, function(value)
-		window:SetStatus("Nilai: " .. tostring(math.floor(value)))
-	end, 0)
-	utility:AddButton("Jalankan Aksi A", function()
-		window:Notify("Aksi dari tab Utility terpanggil.", 2)
-	end)
-	utility:AddLabel("Ganti callback di sini dengan fitur ClipperHub kamu.")
 
-	local visual = window:AddTab("Visual")
-	visual:AddSection("Contoh fitur 2")
+	local visual = window:AddTab("Visual", TAB_ICONS.Visual)
+	visual:AddSection("Tema & Efek")
 	visual:AddToggle("Border Biru", true, function(on)
 		window:SetBorder(on)
 	end)
@@ -979,28 +1054,6 @@ function Tempete:CreateWindow(opts)
 	visual:AddSlider("Transparansi Panel", 0, 0.6, 0, function(value)
 		window:SetTransparency(value)
 	end, 2)
-
-	local others = window:AddTab("Lainnya")
-	others:AddSection("Contoh fitur 3")
-	others:AddButton("Tes Notifikasi", function()
-		window:Notify("Halo dari ClipperHub!", 2.5)
-	end)
-	others:AddButton("Tampilkan / Sembunyikan UI", function()
-		window:Toggle()
-	end)
-	others:AddButton("Kecilkan / Besarkan", function()
-		window:Minimize()
-	end)
-	others:AddTextBox("Ketik sesuatu lalu Enter", function(text)
-		window:Notify("Input: " .. text, 2)
-	end)
-	others:AddLabel('Tambah tab baru dengan: window:AddTab("NamaFitur")')
-
-	local about = window:AddTab("Tentang")
-	about:AddLabel("Nama: " .. CONFIG.Name)
-	about:AddLabel("Versi UI: " .. CONFIG.Version .. " (Tempete UI)")
-	about:AddLabel("Logo: " .. CONFIG.LogoAsset)
-	about:AddLabel("Dibuat untuk place Roblox kamu sendiri.")
 
 	window:SelectTab(home)
 	addLog("[ClipperHub] " .. tostring(#window.Tabs) .. " tab selesai dibuat")
@@ -1015,7 +1068,7 @@ pcall(function()
 		old:Destroy()
 	end
 	for _, gui in ipairs(playerGui:GetChildren()) do
-		if gui.Name == "ClipperHub_TempeteUI" or gui.Name == "ClipperHub_Error" then
+		if gui.Name == "ClipperHub_TempeteUI" or gui.Name == "ClipperHub_Float" or gui.Name == "ClipperHub_Error" then
 			gui:Destroy()
 		end
 	end
