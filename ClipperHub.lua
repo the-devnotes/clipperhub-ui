@@ -485,13 +485,38 @@ function Tempete:CreateWindow(opts)
 	local baseH = math.min(opts.Height or CONFIG.Height, viewport.Y - 32)
 	local baseSize = UDim2.fromOffset(math.floor(baseW), math.floor(baseH))
 
+	-- Host UI: coba CoreGui/gethui supaya window tidak kalah oleh UI game.
+	-- Fallback ke PlayerGui kalau executor tidak mendukung.
+	local uiHost = playerGui
+	pcall(function()
+		local h
+		if type(gethui) == "function" then
+			h = gethui()
+		elseif type(get_hui) == "function" then
+			h = get_hui()
+		elseif type(syn) == "table" and type(syn.protect_gui) == "function" then
+			h = game:GetService("CoreGui")
+		end
+		if h then uiHost = h end
+	end)
+
 	local gui = make("ScreenGui", {
 		Name = "ClipperHub_TempeteUI",
 		ResetOnSpawn = false,
 		IgnoreGuiInset = true,
-		DisplayOrder = 50,
-	}, playerGui)
-	addLog("[ClipperHub] ScreenGui dibuat di PlayerGui")
+		DisplayOrder = 2147483646,
+	})
+	pcall(function()
+		if type(syn) == "table" and type(syn.protect_gui) == "function" then
+			syn.protect_gui(gui)
+		end
+	end)
+	pcall(function() gui.Parent = uiHost end)
+	if gui.Parent ~= uiHost then
+		uiHost = playerGui
+		gui.Parent = uiHost
+	end
+	addLog("[ClipperHub] ScreenGui dibuat di " .. tostring(uiHost.Name))
 
 	local main = make("Frame", {
 		Name = "MainWindow",
@@ -687,7 +712,14 @@ function Tempete:CreateWindow(opts)
 	}
 
 	table.insert(window._connections, sidebarList:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
-		sidebar.CanvasSize = UDim2.new(0, 0, 0, math.max(0, sidebarList.AbsoluteContentSize.Y + 24))
+		sidebar.CanvasSize = UDim2.new(0, 0, 0,
+			math.max(sidebar.AbsoluteWindowSize.Y, sidebarList.AbsoluteContentSize.Y + 24))
+	end))
+	table.insert(window._connections, content:GetPropertyChangedSignal("AbsoluteWindowSize"):Connect(function()
+		if window.ActiveTab then
+			content.CanvasSize = UDim2.new(0, 0, 0,
+				math.max(content.AbsoluteWindowSize.Y, window.ActiveTab.Layout.AbsoluteContentSize.Y + 24))
+		end
 	end))
 
 	function window:SetStatus(text)
@@ -782,11 +814,16 @@ function Tempete:CreateWindow(opts)
 
 	function window:RefreshCanvas(tab)
 		if not tab then return end
-		content.CanvasSize = UDim2.new(0, 0, 0, math.max(0, tab.Layout.AbsoluteContentSize.Y + 16))
+		task.defer(function()
+			if window._destroyed or window.ActiveTab ~= tab then return end
+			local height = tab.Layout.AbsoluteContentSize.Y + 24
+			content.CanvasSize = UDim2.new(0, 0, 0, math.max(content.AbsoluteWindowSize.Y, height))
+		end)
 	end
 
 	function window:RefreshSidebar()
-		sidebar.CanvasSize = UDim2.new(0, 0, 0, math.max(0, sidebarList.AbsoluteContentSize.Y + 24))
+		sidebar.CanvasSize = UDim2.new(0, 0, 0,
+			math.max(sidebar.AbsoluteWindowSize.Y, sidebarList.AbsoluteContentSize.Y + 24))
 	end
 
 	function window:SelectTab(tab)
@@ -922,14 +959,22 @@ function Tempete:CreateWindow(opts)
 
 	draggable(topbar, main, window._connections)
 
-	-- Tombol melayang punya ScreenGui sendiri dengan DisplayOrder maksimal,
-	-- supaya tidak kalah oleh UI game lain (mis. Throw for Animals).
+	-- Tombol melayang punya ScreenGui sendiri, satu tingkat di atas window.
 	local floatGui = make("ScreenGui", {
 		Name = "ClipperHub_Float",
 		ResetOnSpawn = false,
 		IgnoreGuiInset = true,
 		DisplayOrder = 2147483647,
-	}, playerGui)
+	})
+	pcall(function()
+		if type(syn) == "table" and type(syn.protect_gui) == "function" then
+			syn.protect_gui(floatGui)
+		end
+	end)
+	pcall(function() floatGui.Parent = uiHost end)
+	if floatGui.Parent ~= uiHost then
+		floatGui.Parent = playerGui
+	end
 
 	-- Tombol melayang: buka/tutup UI tanpa keyboard (cocok di Android)
 	local floatBtn = make("ImageButton", {
@@ -949,6 +994,26 @@ function Tempete:CreateWindow(opts)
 		window:Toggle()
 	end)
 	draggable(floatBtn, floatBtn, window._connections)
+
+	-- Jaga supaya game tidak bisa memindahkan/menghapus/mematikan UI ClipperHub.
+	task.spawn(function()
+		while not window._destroyed do
+			task.wait(1)
+			if gui.Parent ~= uiHost then
+				pcall(function() gui.Parent = uiHost end)
+			end
+			if floatGui.Parent ~= uiHost then
+				pcall(function() floatGui.Parent = uiHost end)
+			end
+			if floatBtn.Parent ~= floatGui then
+				pcall(function() floatBtn.Parent = floatGui end)
+			end
+			gui.DisplayOrder = 2147483646
+			floatGui.DisplayOrder = 2147483647
+			gui.Enabled = true
+			floatGui.Enabled = true
+		end
+	end)
 
 	minBtn.MouseButton1Click:Connect(function()
 		window:Minimize()
@@ -1067,9 +1132,23 @@ pcall(function()
 	if old then
 		old:Destroy()
 	end
-	for _, gui in ipairs(playerGui:GetChildren()) do
-		if gui.Name == "ClipperHub_TempeteUI" or gui.Name == "ClipperHub_Float" or gui.Name == "ClipperHub_Error" then
-			gui:Destroy()
+	local hosts = { playerGui }
+	pcall(function()
+		local h
+		if type(gethui) == "function" then
+			h = gethui()
+		elseif type(get_hui) == "function" then
+			h = get_hui()
+		elseif type(syn) == "table" and type(syn.protect_gui) == "function" then
+			h = game:GetService("CoreGui")
+		end
+		if h then table.insert(hosts, h) end
+	end)
+	for _, host in ipairs(hosts) do
+		for _, gui in ipairs(host:GetChildren()) do
+			if gui.Name == "ClipperHub_TempeteUI" or gui.Name == "ClipperHub_Float" or gui.Name == "ClipperHub_Error" then
+				gui:Destroy()
+			end
 		end
 	end
 end)
