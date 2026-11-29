@@ -180,12 +180,16 @@ local function tween(inst, goal, duration)
 	end
 end
 
-local function hover(btn, normal, over)
+local function hover(btn, normal, over, isActive)
 	btn.MouseEnter:Connect(function()
-		if Tempete.Settings.Hover then tween(btn, { BackgroundColor3 = over }) end
+		if Tempete.Settings.Hover and not (isActive and isActive()) then
+			tween(btn, { BackgroundColor3 = over })
+		end
 	end)
 	btn.MouseLeave:Connect(function()
-		if Tempete.Settings.Hover then tween(btn, { BackgroundColor3 = normal }) end
+		if Tempete.Settings.Hover then
+			tween(btn, { BackgroundColor3 = (isActive and isActive()) and C.blueDeep or normal })
+		end
 	end)
 end
 
@@ -817,8 +821,11 @@ function Tempete:CreateWindow(opts)
 	function window:SelectTab(tab)
 		if not tab then return end
 		window.ActiveTab = tab
+		content.CanvasPosition = Vector2.new(0, 0)
+		sidebar.CanvasPosition = Vector2.new(0, 0)
 		for _, other in ipairs(window.Tabs) do
 			local active = other == tab
+			other.Active = active
 			other.Frame.Visible = active
 			other.Button.BackgroundColor3 = active and C.blueDeep or C.card
 			other.Label.TextColor3 = active and C.text or C.dim
@@ -898,7 +905,7 @@ function Tempete:CreateWindow(opts)
 			TextColor3 = C.dim,
 			TextXAlignment = Enum.TextXAlignment.Left,
 		}, button)
-		hover(button, C.card, C.cardHover)
+		hover(button, C.card, C.cardHover, function() return window.ActiveTab == tab end)
 
 		local frame = make("Frame", {
 			Name = "Page_" .. tabName,
@@ -923,6 +930,11 @@ function Tempete:CreateWindow(opts)
 		end)
 		button.MouseButton1Click:Connect(function()
 			window:SelectTab(tab)
+		end)
+		pcall(function()
+			button.TouchTap:Connect(function()
+				window:SelectTab(tab)
+			end)
 		end)
 
 		table.insert(window.Tabs, tab)
