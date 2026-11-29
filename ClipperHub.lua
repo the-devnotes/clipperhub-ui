@@ -1,6 +1,3 @@
--- [LocalScript] | Lokasi: StarterPlayerScripts
--- ClipperHub - Tempete UI | Logo: rbxassetid://102269948329032 | Tema: hitam + biru
--- Versi executor: seluruh kode dibungkus pcall agar error langsung terlihat.
 
 local startedAt = os.clock()
 local logLines = {}
@@ -18,7 +15,6 @@ local function addLog(message)
 	print(message)
 end
 
--- Panel log sendiri, karena console Delta sering tidak menampilkan print.
 pcall(function()
 	local plr = game:GetService("Players").LocalPlayer
 	local pg = plr and plr:FindFirstChild("PlayerGui")
@@ -92,7 +88,6 @@ local playerGui = player:FindFirstChild("PlayerGui") or player:WaitForChild("Pla
 if not playerGui then error("PlayerGui tidak ditemukan pada pemain.") end
 local camera = workspace.CurrentCamera
 
--- ===================== KONFIGURASI =====================
 local CONFIG = {
 	Name = "ClipperHub",
 	Version = "1.3",
@@ -102,15 +97,13 @@ local CONFIG = {
 	Height = 440,
 }
 
--- Ikon sidebar (Lucide/Roblox asset ID)
 local TAB_ICONS = {
-	Home       = "rbxassetid://7733960981", -- home
-	Pengaturan = "rbxassetid://7734053495", -- settings
-	Kontrol    = "rbxassetid://7734058803", -- sliders
-	Visual     = "rbxassetid://7734021595", -- palette
+	Home       = "rbxassetid://7733960981",
+	Pengaturan = "rbxassetid://7734053495",
+	Kontrol    = "rbxassetid://7734058803",
+	Visual     = "rbxassetid://7734021595",
 }
 
--- ===================== WARNA (hitam + biru) =====================
 local C = {
 	bg        = Color3.fromRGB(8, 10, 18),
 	bgSoft    = Color3.fromRGB(13, 17, 28),
@@ -130,7 +123,6 @@ local Tempete = {
 	Settings = { Animate = true, Duration = 0.18, Hover = true, NotifyDuration = 3 },
 }
 
--- ===================== PEMBANTU =====================
 local function make(className, props, parent)
 	local inst = Instance.new(className)
 	for key, value in pairs(props) do
@@ -228,7 +220,6 @@ local function draggable(handle, target, connections)
 	end))
 end
 
--- ===================== METODE TAB =====================
 local TabMT = {}
 TabMT.__index = TabMT
 
@@ -474,7 +465,6 @@ function TabMT:AddTextBox(placeholder, callback)
 	return box
 end
 
--- ===================== BUAT WINDOW =====================
 function Tempete:CreateWindow(opts)
 	opts = opts or {}
 	local name = opts.Name or CONFIG.Name
@@ -485,8 +475,6 @@ function Tempete:CreateWindow(opts)
 	local baseH = math.min(opts.Height or CONFIG.Height, viewport.Y - 32)
 	local baseSize = UDim2.fromOffset(math.floor(baseW), math.floor(baseH))
 
-	-- Host UI: coba CoreGui/gethui supaya window tidak kalah oleh UI game.
-	-- Fallback ke PlayerGui kalau executor tidak mendukung.
 	local uiHost = playerGui
 	pcall(function()
 		local h
@@ -959,7 +947,6 @@ function Tempete:CreateWindow(opts)
 
 	draggable(topbar, main, window._connections)
 
-	-- Tombol melayang punya ScreenGui sendiri, satu tingkat di atas window.
 	local floatGui = make("ScreenGui", {
 		Name = "ClipperHub_Float",
 		ResetOnSpawn = false,
@@ -976,7 +963,6 @@ function Tempete:CreateWindow(opts)
 		floatGui.Parent = playerGui
 	end
 
-	-- Tombol melayang: buka/tutup UI tanpa keyboard (cocok di Android)
 	local floatBtn = make("ImageButton", {
 		Name = "FloatToggle",
 		Size = UDim2.fromOffset(52, 52),
@@ -995,7 +981,6 @@ function Tempete:CreateWindow(opts)
 	end)
 	draggable(floatBtn, floatBtn, window._connections)
 
-	-- Jaga supaya game tidak bisa memindahkan/menghapus/mematikan UI ClipperHub.
 	task.spawn(function()
 		while not window._destroyed do
 			task.wait(1)
@@ -1022,7 +1007,6 @@ function Tempete:CreateWindow(opts)
 		window:Toggle(false)
 	end)
 
-	-- Keyboard tetap didukung kalau tersedia, tapi tidak diperlukan di Android.
 	table.insert(window._connections, UserInputService.InputBegan:Connect(function(input, processed)
 		if processed then return end
 		if input.KeyCode == CONFIG.ToggleKey then
@@ -1030,7 +1014,6 @@ function Tempete:CreateWindow(opts)
 		end
 	end))
 
-	-- ===================== HALAMAN DEFAULT =====================
 	local LINKS = {
 		YouTube = "https://m.youtube.com/@lang-clipper",
 		Discord = "https://discord.gg/4MnFZNzvk",
@@ -1126,7 +1109,6 @@ function Tempete:CreateWindow(opts)
 	return window
 end
 
--- Hapus UI lama supaya tidak numpuk kalau script di-exec ulang.
 pcall(function()
 	local old = getgenv and getgenv().ClipperHubWindow
 	if old then
